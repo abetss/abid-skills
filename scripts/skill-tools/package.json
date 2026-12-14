@@ -1,0 +1,19 @@
+{
+  "name": "skill-tools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "link": "chmod +x skill-tools.ts && mkdir -p \"$HOME/.local/bin\" && ln -sf \"$PWD/skill-tools.ts\" \"$HOME/.local/bin/skill-tools\""
+  },
+  "dependencies": {
+    "yaml": "^2.8.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0"
+  },
+  "bin": {
+    "skill-tools": "./skill-tools.ts"
+  }
+}

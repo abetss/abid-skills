@@ -1,0 +1,7 @@
+config:
+  engagement:
+    value: ai-leads # human-leads | ai-leads | ai-completes
+    precedence: flexible
+    enforce_lower: true
+
+

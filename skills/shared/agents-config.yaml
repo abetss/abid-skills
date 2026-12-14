@@ -1,0 +1,11 @@
+# precedence:    absolute | flexible  - can a caller change this value?
+# enforce_lower: true | false         - force this value on the skills this skill calls?
+config:
+  review_folder:
+    value: "{work-folder}/review"
+    precedence: flexible
+    enforce_lower: false
+  review_report_path:
+    value: "{work-folder}/review/{revision}/{title of report}.md"
+    precedence: flexible
+    enforce_lower: false

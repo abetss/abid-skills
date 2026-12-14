@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Read-only Bitbucket Cloud API client (GET only, host fixed to api.bitbucket.org).
+
+Reads the token from ~/.config/bitbucket/token itself; it is never printed.
+
+  bb-get <api-path>              JSON of GET https://api.bitbucket.org/2.0/<api-path>, or the raw
+                                 body for non-JSON responses (e.g. file contents via src/<ref>/<path>)
+  bb-get pr <repo> <id>          PR details, participants and all comments
+  bb-get prs <repo> [state]      PRs of a repo (state: OPEN default, MERGED, DECLINED)
+
+<repo> is a repo slug in the BITBUCKET_WORKSPACE workspace, e.g. my-repo.
+
+Environment:
+  BITBUCKET_USER       the token's username: your Atlassian account email for an API token
+  BITBUCKET_WORKSPACE  the workspace ID, as in bitbucket.org/<workspace>/<repo> (for pr and prs)
+"""
+import base64
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+API = "https://api.bitbucket.org/2.0/"
+TOKEN_FILE = Path.home() / ".config" / "bitbucket" / "token"
+
+
+def setting(name, what):
+    value = os.environ.get(name, "").strip()
+    if not value:
+        sys.exit(f"bb-get: {name} is not set; set it to {what}")
+    return value
+
+
+def workspace():
+    return setting("BITBUCKET_WORKSPACE", "the workspace ID, as in bitbucket.org/<workspace>/<repo>")
+
+
+def get(path_or_url):
+    if "://" in path_or_url and not path_or_url.startswith(API):
+        sys.exit("bb-get: only api.bitbucket.org/2.0 is allowed")
+    url = path_or_url if path_or_url.startswith(API) else API + path_or_url.lstrip("/")
+    user = setting("BITBUCKET_USER", "the token's username (your Atlassian account email for an API token)")
+    token = TOKEN_FILE.read_text().strip()
+    auth = base64.b64encode(f"{user}:{token}".encode()).decode()
+    req = urllib.request.Request(url, method="GET", headers={"Authorization": f"Basic {auth}"})
+    try:
+        with urllib.request.urlopen(req) as resp:
+            body = resp.read()
+            if resp.headers.get_content_type() == "application/json":
+                return json.loads(body)
+            return body.decode(resp.headers.get_content_charset() or "utf-8")
+    except urllib.error.HTTPError as e:
+        sys.exit(f"bb-get: HTTP {e.code} for {url.replace(API, '')}: {e.read().decode()[:300]}")
+
+
+def pages(path):
+    """Yield every item of a paginated collection."""
+    url = path
+    while url:
+        data = get(url)
+        yield from data.get("values", [])
+        url = data.get("next")
+
+
+def show_pr(repo, pr_id):
+    base = f"repositories/{workspace()}/{repo}/pullrequests/{pr_id}"
+    d = get(base)
+    print(d["title"], "|", d["state"], "|", d["author"]["display_name"], "|", d["created_on"], "|", d["updated_on"])
+    print("src", d["source"]["branch"]["name"], d["source"]["commit"]["hash"][:7],
+          "-> dst", d["destination"]["branch"]["name"], d["destination"]["commit"]["hash"][:7])
+    for p in d.get("participants", []):
+        print("participant", p["user"]["display_name"], p["role"], p["approved"], p.get("state"))
+    print("description:", d.get("description", ""))
+    print()
+    for c in pages(base + "/comments?pagelen=100"):
+        inl = c.get("inline") or {}
+        parent = (c.get("parent") or {}).get("id")
+        print("---", c["id"], c["user"]["display_name"], c["created_on"][:16],
+              inl.get("path"), inl.get("to") or inl.get("from"),
+              f"parent {parent}" if parent else "", "deleted" if c.get("deleted") else "")
+        print(c["content"]["raw"])
+
+
+def list_prs(repo, state):
+    q = urllib.parse.urlencode({"state": state.upper(), "pagelen": 50})
+    for p in pages(f"repositories/{workspace()}/{repo}/pullrequests?{q}"):
+        print(p["id"], p["state"], p["author"]["display_name"], p["source"]["branch"]["name"],
+              "->", p["destination"]["branch"]["name"], "|", p["title"])
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__)
+    elif argv[0] == "pr" and len(argv) == 3:
+        show_pr(argv[1], argv[2])
+    elif argv[0] == "prs" and len(argv) in (2, 3):
+        list_prs(argv[1], argv[2] if len(argv) == 3 else "OPEN")
+    elif len(argv) == 1:
+        data = get(argv[0])
+        if isinstance(data, str):
+            sys.stdout.write(data)
+        else:
+            print(json.dumps(data, indent=2))
+    else:
+        sys.exit(__doc__)
+
+
+main(sys.argv[1:])

@@ -1,65 +1,35 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 ## What this repo is
 
-A Claude Code **plugin marketplace** named `abid-skills`. It is not an application — it ships
-Markdown-defined skills (and a few agents) that get installed into other people's Claude Code
-setups. There is no build, no runtime, and no dependency install. "Code" here is almost entirely
-Markdown plus a couple of Python helper scripts.
+A flat collection of Claude Code skills plus the helper scripts they call. People install a skill by symlinking or copying its folder into `~/.claude/skills/`. There is no plugin manifest or marketplace, and nothing to build.
 
 ## Layout
 
 ```text
-.claude-plugin/marketplace.json   # the catalog — lists every plugin and its source path
-plugins/<name>/
-  .claude-plugin/plugin.json      # plugin manifest (name, description, version, author)
-  skills/<skill>/SKILL.md         # one folder per skill; may include references/, scripts/, templates/, assets/
-  agents/<agent>.md               # subagent definitions (engineering/, qa/ only)
-workflows/                        # human-readable cheat sheets chaining skills — NOT executed
+skills/<skill>/SKILL.md   # one folder per skill; may hold references/, scripts/, templates/, agents-config.yaml
+skills/shared/            # files several skills read through ../shared/ (not a skill, no SKILL.md)
+scripts/                  # CLIs skills call: skill-tools (skill config, link check), bb-get (Bitbucket reads)
+agents-config.yaml        # project-level skill config
+v1/                       # read-only snapshot of the v1 release (also the `v1` branch); never edit
+workflows/                # cheat sheets written for the v1 skills
 ```
 
-Four plugins: **product** (design), **engineering** (planning/review/debugging/docs + 3 agents),
-**qa** (QA runs + qa-runner agent), **meta-skilling** (skill authoring + HTML artifacts).
+## Writing a skill
 
-## Adding or changing things
+- Load the `writing-for-agents` skill (`skills/writing-for-agents/`) before writing or substantially editing a SKILL.md.
+- The folder name equals the `name:` in the frontmatter. Frontmatter needs `name:` and `description:`, with no angle brackets in the description.
+- Link other files with plain relative Markdown links (`../shared/variables.md`) and forward slashes. Each skill must work from any machine, so no absolute paths and no employer- or project-specific material.
+- A skill's config lives in an `agents-config.yaml` next to its SKILL.md and is read with `skill-tools select-skill-config`; the rules are in `scripts/skill-tools/README.md`.
 
-- **New plugin** → create `plugins/<name>/.claude-plugin/plugin.json` AND add an entry to
-  `.claude-plugin/marketplace.json`. The two must stay in sync; the marketplace's `source`
-  points at the plugin folder.
-- **New skill** → `plugins/<plugin>/skills/<skill>/SKILL.md`. The folder name MUST equal the
-  `name:` in the SKILL.md frontmatter. Update the plugin's `plugin.json` description and the
-  root `README.md` table if the skill is user-facing.
-- **Authoring skills is itself a skill.** Read `plugins/meta-skilling/skills/skill-creating/SKILL.md`
-  and its `references/` before writing or substantially editing any SKILL.md — it is the
-  authoritative house style (description-writing, naming, progressive disclosure, anti-patterns).
-
-## Validate a skill
+## Validate
 
 ```bash
-python plugins/meta-skilling/skills/skill-creating/scripts/validate.py <skill-folder>
-# e.g. python .../validate.py plugins/engineering/skills/commit-git
+python3 v1/meta-skilling/skills/skill-creating/scripts/validate.py skills/<skill>
 ```
 
-Exit 0 = clean (warnings allowed), 1 = errors. Run it after editing any SKILL.md. There is no
-test runner or linter beyond this.
+Exit 0 is clean (warnings allowed), 1 is errors. `skills/shared/` always fails the SKILL.md check; that is expected.
 
-## Skill conventions (enforced by the validator — non-obvious ones)
+## Commits
 
-- Frontmatter requires `name:` and `description:`. Directory name must match `name:`.
-- **No `README.md` inside a skill folder** — human-facing READMEs live at the repo level only.
-- **No `@path/file.md` force-load references** — use plain relative Markdown links so the
-  referenced file loads on demand, not eagerly.
-- Forward slashes in all paths, even for Windows.
-- MCP tool references must be fully qualified: `ServerName:tool_name`.
-- If a `## Memory` section exists in a SKILL.md, a `memory.md` must exist beside it.
-- Descriptions are the only thing Claude sees before invoking — lead with the capability, then
-  "Use when …", then trigger phrases. Third person. Keep SKILL.md under ~500 lines; spill detail
-  into `references/`.
-- Banned name words: `claude`, `anthropic`, `helper`, `utility`, `manager`, `tool`, `handler`.
-
-## Commit conventions
-
-Prefixes `feat:` / `fix:` / `chore:`, optional `[TICKET]` prefix, third-person present tense
-("adds" not "added"). See `plugins/engineering/skills/commit-git/SKILL.md`.
+Prefixes `feat:` / `fix:` / `chore:`, third-person present tense ("adds", not "added").
